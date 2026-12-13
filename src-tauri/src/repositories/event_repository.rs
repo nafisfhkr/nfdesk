@@ -116,7 +116,7 @@ mod tests {
     use std::sync::Arc;
     use uuid::Uuid;
 
-    fn setup() -> (tempfile::TempDir, EventRepository) {
+    fn setup() -> (tempfile::TempDir, tempfile::TempDir, EventRepository) {
         let vault = tempfile::tempdir().unwrap();
         let app_data = tempfile::tempdir().unwrap();
         let service = VaultSetupService::for_test(app_data.path());
@@ -124,7 +124,7 @@ mod tests {
             vault_path: vault.path().to_string_lossy().into_owned(),
         }).unwrap();
         let repo = EventRepository::new(service, Arc::new(PathLockRegistry::new()));
-        (vault, repo)
+        (vault, app_data, repo)
     }
 
     fn event(session_id: Uuid) -> SessionHistoryEvent {
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn appends_valid_jsonl_in_guarded_history_directory() {
-        let (vault, repo) = setup();
+        let (vault, _app_data, repo) = setup();
         let record = event(Uuid::new_v4());
         repo.append_session_event(&record).unwrap();
         let path = vault.path().join(format!(
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn repeated_session_append_is_idempotent() {
-        let (vault, repo) = setup();
+        let (vault, _app_data, repo) = setup();
         let record = event(Uuid::new_v4());
         repo.append_session_event(&record).unwrap();
         repo.append_session_event(&record).unwrap();

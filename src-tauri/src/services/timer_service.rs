@@ -318,19 +318,19 @@ mod tests {
     use crate::services::atomic_file_writer::PathLockRegistry;
     use crate::services::vault_setup_service::VaultSetupService;
 
-    fn service() -> (tempfile::TempDir, TimerService) {
+    fn service() -> (tempfile::TempDir, tempfile::TempDir, TimerService) {
         let vault = tempfile::tempdir().unwrap();
         let app_data = tempfile::tempdir().unwrap();
         let setup = VaultSetupService::for_test(app_data.path());
         setup.setup(VaultValidationRequest { vault_path: vault.path().to_string_lossy().into_owned() }).unwrap();
         let repo = EventRepository::new(setup, Arc::new(PathLockRegistry::new()));
         let recovery = tempfile::tempdir().unwrap().keep();
-        (vault, TimerService::new(repo, recovery))
+        (vault, app_data, TimerService::new(repo, recovery))
     }
 
     #[test]
     fn timestamp_state_transitions_pause_resume_and_complete() {
-        let (_vault, timer) = service();
+        let (_vault, _app_data, timer) = service();
         let started = timer.start(TimerMode::Focus, 30, None, Some("Deep work".into())).unwrap();
         assert_eq!(started.status, TimerStatus::Running);
         assert_eq!(timer.pause().unwrap().status, TimerStatus::Paused);
@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn stop_appends_session_once_and_reset_clears_it() {
-        let (vault, timer) = service();
+        let (vault, _app_data, timer) = service();
         let started = timer.start(TimerMode::Focus, 10, None, None).unwrap();
         timer.stop(SessionOutcome::Interrupted, Some("Phone call".into())).unwrap();
         timer.stop(SessionOutcome::Interrupted, Some("Phone call".into())).unwrap();
