@@ -12,6 +12,6 @@ This candidate brings together the v0.1.5–v0.1.9 work for review.
 - Package metadata is advanced to v0.2.0.
 - JSONL history fields and the UTC date policy are specified in [HISTORY_SCHEMA_V1.md](HISTORY_SCHEMA_V1.md).
 
-Legacy checklists now support an explicit backup-first, idempotent import; the source file is retained. Legacy Daily Notes and a versioned local preference migration are not included yet and remain release gates.
+Legacy checklists and Daily Notes now support explicit backup-first, idempotent import/copy; the original files are retained. Existing v0.1.1 timer preference keys are preserved in place; preference preview/backup and upgrade verification remain release gates.
 
 The candidate is not a published release. Windows clean-install/upgrade, sleep/wake, multi-monitor, accessibility, and performance checks must pass in manual Windows validation before tagging or publishing v0.2.0.

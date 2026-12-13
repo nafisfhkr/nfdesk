@@ -89,6 +89,20 @@ impl TaskRepository {
         })
     }
 
+    fn legacy_daily_migration_pending(&self, layout: &VaultLayout, date: NaiveDate) -> bool {
+        let filename = format!("{}.md", date.format("%Y-%m-%d"));
+        let Ok(source) = layout.guard().resolve_safe_file(Path::new("Daily Notes"), &filename, &["md"]) else { return false; };
+        let Ok(content) = fs::read_to_string(source) else { return false; };
+        if content.trim().is_empty() { return false; }
+        let mut hash = 0xcbf29ce484222325u64;
+        for byte in content.as_bytes() { hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3); }
+        let marker = format!("<!-- nfdesk:migrated-daily-v1:{hash:016x} -->");
+        let Ok(daily_dir) = layout.daily_date_directory(date) else { return true; };
+        let Ok(relative) = daily_dir.strip_prefix(layout.guard().vault_root()) else { return true; };
+        let Ok(target) = layout.guard().resolve_safe_file(&relative, &format!("{} Daily.md", date.format("%Y-%m-%d")), &["md"]) else { return true; };
+        !fs::read_to_string(target).map(|value| value.contains(&marker)).unwrap_or(false)
+    }
+
     fn recover_pending_task_move(&self, layout: &VaultLayout) -> Result<(), AppError> {
         let journal_path = layout.task_move_journal_file()?;
         if !journal_path.exists() {
@@ -145,7 +159,8 @@ impl TaskRepository {
 
             let legacy_file = layout.guard().vault_root().join("Tasks").join(&filename);
             let legacy_exists = legacy_file.is_file();
-            let migration_preview_available = legacy_exists && !self.legacy_migration_record_exists(&layout, date);
+            let migration_preview_available = (legacy_exists && !self.legacy_migration_record_exists(&layout, date))
+                || self.legacy_daily_migration_pending(&layout, date);
 
             if !target_file.exists() {
                 return Ok(TaskListResponse {
@@ -518,10 +533,12 @@ impl TaskRepository {
             let canonical_unmanaged = target.is_file()
                 && fs::read_to_string(&target).map(|value| !value.trim().is_empty() && !value.contains("<!-- nfdesk:tasks:start"))
                     .unwrap_or(false);
-            let source = if canonical_unmanaged { target.clone() } else if legacy.is_file() { legacy } else {
-                return Ok(LegacyTaskMigrationResult { found: false, date, imported_count: 0, already_imported_count: 0, backup_relative_path: None });
-            };
-            let source_content = fs::read_to_string(&source)
+            let source = if canonical_unmanaged { Some(target.clone()) } else if legacy.is_file() { Some(legacy) } else { None };
+            let mut imported_count = 0;
+            let mut already_imported_count = 0;
+            let mut backup_relative_path = None;
+            if let Some(source) = source.as_ref() {
+            let source_content = fs::read_to_string(source)
                 .map_err(|_| AppError::vault_not_accessible("Gagal membaca file task lama."))?;
             let preview = parse_legacy_preview_content(&source_content, date, "legacy_v0_1_1", Local::now().fixed_offset());
             let mut hash = 0xcbf29ce484222325u64;
@@ -546,14 +563,13 @@ impl TaskRepository {
             } else { String::new() };
             let document = if before.contains(START_MARKER) {
                 parse_task_document(&before)?
-            } else if before.trim().is_empty() || target == source {
+            } else if before.trim().is_empty() || target.as_path() == source.as_path() {
                 parse_task_document(&new_task_document(date))?
             } else {
                 return Err(AppError::task_file_invalid("File task tujuan berisi konten lain. Backup sudah dibuat; pindahkan atau tinjau konten tersebut sebelum impor."));
             };
             let mut tasks = document.tasks.clone();
             let mut imported_ids = Vec::new();
-            let mut already_imported_count = 0;
             let now = Local::now().fixed_offset();
             for (index, item) in preview.items.iter().enumerate() {
                 let marker = format!("{checksum}:{index}");
@@ -591,8 +607,49 @@ impl TaskRepository {
             let record = LegacyTaskMigrationRecord { schema_version: 1, source_checksum: checksum, imported_task_ids };
             let record_bytes = serde_json::to_vec_pretty(&record).map_err(|_| AppError::vault_not_accessible("Tidak dapat mencatat hasil migrasi."))?;
             self.writer.replace(&record_path, &record_bytes)?;
-            let backup_relative_path = backup_path.strip_prefix(layout.guard().vault_root()).ok().map(|path| path.to_string_lossy().into_owned());
-            Ok(LegacyTaskMigrationResult { found: true, date, imported_count: imported_ids.len(), already_imported_count, backup_relative_path })
+            let backup_relative = backup_path.strip_prefix(layout.guard().vault_root()).ok().map(|path| path.to_string_lossy().into_owned());
+            imported_count = imported_ids.len();
+            backup_relative_path = backup_relative;
+            }
+
+            let daily_name = format!("{}.md", date.format("%Y-%m-%d"));
+            let legacy_daily = layout.guard().resolve_safe_file(Path::new("Daily Notes"), &daily_name, &["md"])?;
+            let mut daily_note_backup_relative_path = None;
+            let mut daily_note_imported = false;
+            if legacy_daily.is_file() {
+                let daily_content = fs::read_to_string(&legacy_daily).map_err(|_| AppError::vault_not_accessible("Gagal membaca catatan lama."))?;
+                if !daily_content.trim().is_empty() {
+                    let mut daily_hash = 0xcbf29ce484222325u64;
+                    for byte in daily_content.as_bytes() { daily_hash = (daily_hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3); }
+                    let daily_checksum = format!("{daily_hash:016x}");
+                    let backup_parent_rel = Path::new("NFDesk/.nfdesk/backups/v0.1.1");
+                    let backup_parent = layout.guard().resolve_relative(backup_parent_rel)?;
+                    fs::create_dir_all(&backup_parent).map_err(|_| AppError::vault_not_accessible("Tidak dapat membuat backup catatan lama."))?;
+                    let backup_name = format!("{}-daily-{daily_checksum}.md", date.format("%Y-%m-%d"));
+                    let daily_backup = layout.guard().resolve_safe_file(backup_parent_rel, &backup_name, &["md"])?;
+                    if daily_backup.exists() {
+                        let backup = fs::read_to_string(&daily_backup).map_err(|_| AppError::vault_not_accessible("Tidak dapat membaca backup catatan lama."))?;
+                        if backup != daily_content { return Err(AppError::vault_not_accessible("Backup catatan lama berbeda dari sumber; impor dibatalkan.")); }
+                    } else { self.writer.replace(&daily_backup, daily_content.as_bytes())?; }
+                    let daily_dir = layout.ensure_daily_date_directories(date)?;
+                    let relative_daily_dir = daily_dir.strip_prefix(layout.guard().vault_root()).map_err(|_| AppError::path_outside_vault("Path catatan di luar Vault."))?;
+                    let canonical_daily = layout.guard().resolve_safe_file(relative_daily_dir, &daily_name.replace(".md", " Daily.md"), &["md"])?;
+                    let existing = match fs::read_to_string(&canonical_daily) {
+                        Ok(value) => value,
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+                        Err(_) => return Err(AppError::vault_not_accessible("Gagal membaca catatan Daily tujuan.")),
+                    };
+                    let marker = format!("<!-- nfdesk:migrated-daily-v1:{daily_checksum} -->");
+                    if !existing.contains(&marker) {
+                        let next = format!("{}{}\n\n## Migrated notes from v0.1.1\n\n{}\n\n{}\n", existing.trim_end(), if existing.trim().is_empty() { "" } else { "\n\n" }, marker, daily_content.trim());
+                        self.writer.replace(&canonical_daily, next.as_bytes())?;
+                        daily_note_imported = true;
+                    }
+                    daily_note_backup_relative_path = daily_backup.strip_prefix(layout.guard().vault_root()).ok().map(|path| path.to_string_lossy().into_owned());
+                }
+            }
+            let found = source.is_some() || daily_note_backup_relative_path.is_some();
+            Ok(LegacyTaskMigrationResult { found, date, imported_count, already_imported_count, backup_relative_path, daily_note_backup_relative_path, daily_note_imported })
         })
     }
 }
@@ -684,12 +741,20 @@ mod tests {
         fs::create_dir_all(legacy.parent().unwrap()).unwrap();
         let source = "# Old checklist\n\n- [ ] Write tests\n- [x] Review build\n";
         fs::write(&legacy, source).unwrap();
+        let legacy_daily = vault.path().join("Daily Notes").join(format!("{}.md", date.format("%Y-%m-%d")));
+        fs::create_dir_all(legacy_daily.parent().unwrap()).unwrap();
+        let daily_source = "# Daily\n\nA note from the old layout.\n";
+        fs::write(&legacy_daily, daily_source).unwrap();
 
         let result = repo.migrate_legacy_for_date(date, true).unwrap();
         assert_eq!(result.imported_count, 2);
         let backup = vault.path().join(result.backup_relative_path.unwrap());
         assert_eq!(fs::read_to_string(backup).unwrap(), source);
         assert_eq!(fs::read_to_string(&legacy).unwrap(), source);
+        assert!(result.daily_note_imported);
+        assert_eq!(fs::read_to_string(&legacy_daily).unwrap(), daily_source);
+        let canonical_daily = vault.path().join(format!("NFDesk/Daily/{:04}/{:02}/{}/{} Daily.md", date.year(), date.month(), date.format("%Y-%m-%d"), date.format("%Y-%m-%d")));
+        assert!(fs::read_to_string(canonical_daily).unwrap().contains("A note from the old layout."));
 
         let repeated = repo.migrate_legacy_for_date(date, true).unwrap();
         assert_eq!(repeated.imported_count, 0);

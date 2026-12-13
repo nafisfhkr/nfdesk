@@ -308,6 +308,8 @@ pub struct LegacyTaskMigrationResult {
     pub imported_count: usize,
     pub already_imported_count: usize,
     pub backup_relative_path: Option<String>,
+    pub daily_note_backup_relative_path: Option<String>,
+    pub daily_note_imported: bool,
 }
 
 #[cfg(test)]

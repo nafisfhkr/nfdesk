@@ -72,6 +72,8 @@ export interface LegacyTaskMigrationResult {
   imported_count: number;
   already_imported_count: number;
   backup_relative_path: string | null;
+  daily_note_backup_relative_path: string | null;
+  daily_note_imported: boolean;
 }
 
 export function todayLocalDate(): string {

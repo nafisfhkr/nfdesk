@@ -158,11 +158,11 @@ export default function PlannerView({ onStartFocus }: PlannerViewProps) {
   };
 
   const handleMigrateLegacy = async () => {
-    if (!window.confirm(`NFDesk will first save an untouched backup of the legacy checklist inside NFDesk/.nfdesk/backups/v0.1.1, then import its tasks. The original file will remain in place. Continue?`)) return;
+    if (!window.confirm('NFDesk will back up the legacy checklist and daily note in NFDesk/.nfdesk/backups/v0.1.1 before importing/copying them. Original files will remain in place. Continue?')) return;
     try {
       setMigrationLoading(true); setError(null); setMigrationResult(null);
       const result = await migrateLegacyTasks(selectedDate);
-      setMigrationResult(`${result.imported_count} task imported. Backup: ${result.backup_relative_path ?? 'not needed'}`);
+      setMigrationResult(`${result.imported_count} task imported${result.daily_note_imported ? ' and daily notes copied' : ''}. Backup: ${result.backup_relative_path ?? result.daily_note_backup_relative_path ?? 'not needed'}`);
       await loadTasks(selectedDate);
     } catch (cause) { setError(formatErrorMessage(cause)); }
     finally { setMigrationLoading(false); }
@@ -252,7 +252,7 @@ export default function PlannerView({ onStartFocus }: PlannerViewProps) {
         {/* Migration banner */}
         {migrationPreviewAvailable && (
           <div className="mb-3 p-3 bg-amber-500/15 border border-amber-700/30 rounded-xl text-xs text-amber-900 flex flex-col gap-2">
-            <div>File task lama terdeteksi. Tambah atau ubah task dinonaktifkan sampai migrasi formal tersedia.</div>
+            <div>Checklist atau catatan lama terdeteksi. Tinjau isi, lalu buat backup sebelum impor. File asli akan tetap ada.</div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -266,9 +266,9 @@ export default function PlannerView({ onStartFocus }: PlannerViewProps) {
               {migrationPreviewCount !== null && (
                 <span className="text-amber-900/80 text-[11px]">{migrationPreviewCount} item checklist ditemukan.</span>
               )}
-              {migrationPreviewCount !== null && migrationPreviewCount > 0 && (
+              {migrationPreviewCount !== null && (
                 <button type="button" onClick={handleMigrateLegacy} disabled={migrationLoading} className="rounded-lg border border-amber-800/40 bg-amber-700/15 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-700/25 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-900">
-                  {migrationLoading ? 'Mencadangkan & mengimpor…' : 'Cadangkan & impor'}
+                  {migrationLoading ? 'Mencadangkan & mengimpor…' : migrationPreviewCount > 0 ? 'Cadangkan & impor' : 'Cadangkan & salin catatan'}
                 </button>
               )}
             </div>
