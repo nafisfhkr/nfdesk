@@ -158,7 +158,7 @@ export default function PlannerView({ onStartFocus }: PlannerViewProps) {
   };
 
   const handleMigrateLegacy = async () => {
-    if (!window.confirm('NFDesk will back up the legacy checklist and daily note in NFDesk/.nfdesk/backups/v0.1.1 before importing/copying them. Original files will remain in place. Continue?')) return;
+    if (!window.confirm('NFDesk will back up the legacy checklist and daily note in NFDesk/.nfdesk/backups/v0.1.1 before importing/copying them. Root-level legacy files stay in place; a checklist already at the canonical NFDesk path is converted only after backup. Continue?')) return;
     try {
       setMigrationLoading(true); setError(null); setMigrationResult(null);
       const result = await migrateLegacyTasks(selectedDate);
