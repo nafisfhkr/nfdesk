@@ -301,6 +301,15 @@ pub struct LegacyTaskMigrationPreview {
     pub ignored_line_count: usize,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LegacyTaskMigrationResult {
+    pub found: bool,
+    pub date: NaiveDate,
+    pub imported_count: usize,
+    pub already_imported_count: usize,
+    pub backup_relative_path: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

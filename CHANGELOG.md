@@ -12,4 +12,6 @@ This candidate brings together the v0.1.5–v0.1.9 work for review.
 - Package metadata is advanced to v0.2.0.
 - JSONL history fields and the UTC date policy are specified in [HISTORY_SCHEMA_V1.md](HISTORY_SCHEMA_V1.md).
 
-The candidate is not a published release. Windows installer, clean-install/upgrade, sleep/wake, multi-monitor, accessibility, and performance checks must pass in CI/manual Windows validation before tagging or publishing v0.2.0. Legacy task migration remains preview-only; existing v0.1.1 task files are preserved and are not imported automatically.
+Legacy checklists now support an explicit backup-first, idempotent import; the source file is retained. Legacy Daily Notes and a versioned local preference migration are not included yet and remain release gates.
+
+The candidate is not a published release. Windows clean-install/upgrade, sleep/wake, multi-monitor, accessibility, and performance checks must pass in manual Windows validation before tagging or publishing v0.2.0.

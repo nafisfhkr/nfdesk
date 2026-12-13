@@ -66,6 +66,14 @@ export interface LegacyTaskMigrationPreview {
   ignored_line_count: number;
 }
 
+export interface LegacyTaskMigrationResult {
+  found: boolean;
+  date: string;
+  imported_count: number;
+  already_imported_count: number;
+  backup_relative_path: string | null;
+}
+
 export function todayLocalDate(): string {
   const d = new Date();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -132,4 +140,8 @@ export async function previewLegacyTasks(date: string): Promise<LegacyTaskMigrat
 
 export async function getTaskFocusMetrics(taskId: string): Promise<TaskFocusMetrics> {
   return invoke<TaskFocusMetrics>('task_focus_metrics', { taskId });
+}
+
+export async function migrateLegacyTasks(date: string): Promise<LegacyTaskMigrationResult> {
+  return invoke<LegacyTaskMigrationResult>('task_legacy_migrate', { date, confirmed: true });
 }

@@ -7,6 +7,7 @@ import {
   completeTask,
   cancelTask,
   previewLegacyTasks,
+  migrateLegacyTasks,
   todayLocalDate,
 } from '../../lib/tasks';
 import { getVaultSettings, formatErrorMessage, isAppError } from '../../lib/markdown';
@@ -49,6 +50,8 @@ export default function PlannerView({ onStartFocus }: PlannerViewProps) {
   const [migrationPreviewAvailable, setMigrationPreviewAvailable] = useState(false);
   const [migrationPreviewCount, setMigrationPreviewCount] = useState<number | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [migrationLoading, setMigrationLoading] = useState(false);
+  const [migrationResult, setMigrationResult] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
@@ -154,6 +157,17 @@ export default function PlannerView({ onStartFocus }: PlannerViewProps) {
     }
   };
 
+  const handleMigrateLegacy = async () => {
+    if (!window.confirm(`NFDesk will first save an untouched backup of the legacy checklist inside NFDesk/.nfdesk/backups/v0.1.1, then import its tasks. The original file will remain in place. Continue?`)) return;
+    try {
+      setMigrationLoading(true); setError(null); setMigrationResult(null);
+      const result = await migrateLegacyTasks(selectedDate);
+      setMigrationResult(`${result.imported_count} task imported. Backup: ${result.backup_relative_path ?? 'not needed'}`);
+      await loadTasks(selectedDate);
+    } catch (cause) { setError(formatErrorMessage(cause)); }
+    finally { setMigrationLoading(false); }
+  };
+
   if (isVaultConfigured === false) {
     return (
       <section
@@ -252,7 +266,13 @@ export default function PlannerView({ onStartFocus }: PlannerViewProps) {
               {migrationPreviewCount !== null && (
                 <span className="text-amber-900/80 text-[11px]">{migrationPreviewCount} item checklist ditemukan.</span>
               )}
+              {migrationPreviewCount !== null && migrationPreviewCount > 0 && (
+                <button type="button" onClick={handleMigrateLegacy} disabled={migrationLoading} className="rounded-lg border border-amber-800/40 bg-amber-700/15 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-700/25 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-900">
+                  {migrationLoading ? 'Mencadangkan & mengimpor…' : 'Cadangkan & impor'}
+                </button>
+              )}
             </div>
+            {migrationResult && <p role="status" className="text-[10px] text-emerald-900">{migrationResult}</p>}
           </div>
         )}
 

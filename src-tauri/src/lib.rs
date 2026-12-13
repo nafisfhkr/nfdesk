@@ -112,6 +112,7 @@ pub fn run() {
             commands::tasks::task_reschedule,
             commands::tasks::task_carry_to_today,
             commands::tasks::task_legacy_preview,
+            commands::tasks::task_legacy_migrate,
             commands::timer::timer_start,
             commands::timer::timer_pause,
             commands::timer::timer_resume,
