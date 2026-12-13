@@ -15,8 +15,10 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_global_shortcut::{Code, Modifiers, ShortcutState};
 
 use crate::repositories::settings_repository::SettingsRepository;
+use crate::repositories::event_repository::EventRepository;
 use crate::repositories::task_repository::TaskRepository;
 use crate::services::atomic_file_writer::PathLockRegistry;
+use crate::services::timer_service::TimerService;
 use crate::services::vault_setup_service::VaultSetupService;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -38,8 +40,12 @@ pub fn run() {
             let vault_service = VaultSetupService::new(settings_repo);
             app.manage(vault_service.clone());
             let lock_registry = Arc::new(PathLockRegistry::new());
-            let task_repo = TaskRepository::new(vault_service, lock_registry);
+            let task_repo = TaskRepository::new(vault_service.clone(), lock_registry.clone());
             app.manage(task_repo);
+            let event_repo = EventRepository::new(vault_service, lock_registry);
+            let timer_service = Arc::new(TimerService::new(event_repo));
+            timer_service.start_runtime(app.handle().clone());
+            app.manage(timer_service);
 
             let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let show_i = MenuItem::with_id(app, "show", "Show NFDesk", true, None::<&str>)?;
@@ -105,6 +111,12 @@ pub fn run() {
             commands::tasks::task_reschedule,
             commands::tasks::task_carry_to_today,
             commands::tasks::task_legacy_preview,
+            commands::timer::timer_start,
+            commands::timer::timer_pause,
+            commands::timer::timer_resume,
+            commands::timer::timer_stop,
+            commands::timer::timer_reset,
+            commands::timer::timer_get_state,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

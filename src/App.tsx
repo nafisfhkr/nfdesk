@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { X, Minus, Pin, Clock, CalendarDays, Edit3, Settings, Maximize2, Minimize2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart';
-import { useTimer, getDurationMin, DURATION_KEYS } from './hooks/useTimer';
-import { appendDailyNote, timeStamp } from './lib/markdown';
+import { useTimer } from './hooks/useTimer';
+import { DURATION_KEYS, getDurationMin } from './lib/timer';
+import type { SessionOutcome } from './lib/timer';
 import PlannerView, { type PlannerFocusTask } from './features/planner/PlannerView';
 import FocusTimerView from './features/timer/FocusTimerView';
 import NoteView from './components/NoteView';
@@ -20,10 +21,10 @@ function App() {
   const [activeView, setActiveView] = useState<ActiveView>('PLANNER');
   const [focusTask, setFocusTask] = useState<PlannerFocusTask | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [logStatus, setLogStatus] = useState<'IDLE' | 'SAVING' | 'DONE' | 'ERROR'>('IDLE');
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
-  const [focusMinutes, setFocusMinutes] = useState(() => getDurationMin('FOCUS'));
-  const [breakMinutes, setBreakMinutes] = useState(() => getDurationMin('BREAK'));
+  const [focusMinutes, setFocusMinutes] = useState(() => getDurationMin('focus'));
+  const [breakMinutes, setBreakMinutes] = useState(() => getDurationMin('short_break'));
+  const [longBreakMinutes, setLongBreakMinutes] = useState(() => getDurationMin('long_break'));
 
   const timer = useTimer();
   const { mode, status, start, pause, resume } = timer;
@@ -93,15 +94,15 @@ function App() {
 
       if (e.key === ' ' && activeView === 'TIMER') {
         e.preventDefault();
-        if (status === 'IDLE') start();
-        else if (status === 'RUNNING') pause();
-        else if (status === 'PAUSED') resume();
+        if (status === 'idle') void start(mode, focusTask?.id, task || undefined);
+        else if (status === 'running') void pause();
+        else if (status === 'paused') void resume();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showSettings, activeView, status, start, pause, resume]);
+  }, [showSettings, activeView, status, mode, focusTask, task, start, pause, resume]);
 
   const toggleAutoStart = async () => {
     if (autoStartEnabled) {
@@ -113,10 +114,10 @@ function App() {
     }
   };
 
-  const saveSettings = () => {
-    localStorage.setItem(DURATION_KEYS.FOCUS, focusMinutes.toString());
-    localStorage.setItem(DURATION_KEYS.BREAK, breakMinutes.toString());
-    timer.reset();
+  const saveSettings = async () => {
+    localStorage.setItem(DURATION_KEYS.focus, focusMinutes.toString());
+    localStorage.setItem(DURATION_KEYS.short_break, breakMinutes.toString());
+    localStorage.setItem(DURATION_KEYS.long_break, longBreakMinutes.toString());
     setShowSettings(false);
   };
 
@@ -165,27 +166,17 @@ function App() {
     }
   };
 
-  const saveFocusLog = async () => {
-    setLogStatus('SAVING');
-    try {
-      const end = new Date();
-      const startDate = timer.startedAt ? new Date(timer.startedAt) : end;
-      await appendDailyNote(`- **${timeStamp(startDate)}–${timeStamp(end)}** — ${task || 'Focus session'}`);
-      setLogStatus('DONE');
-    } catch (e) {
-      console.error(e);
-      setLogStatus('ERROR');
+  const finishSession = async (outcome: SessionOutcome, note?: string) => {
+    await timer.stop(outcome, note);
+    await timer.reset();
+    if (outcome === 'interrupted') {
+      await timer.start(mode, focusTask?.id, task || focusTask?.title || undefined);
     }
   };
 
-  // Reset the log button state whenever the session is restarted or mode switches
-  useEffect(() => {
-    setLogStatus('IDLE');
-  }, [status, mode]);
-
   // Trigger audio chime & Windows notification when timer reaches 00:00
   useEffect(() => {
-    if (status === 'COMPLETED') {
+    if (status === 'completed') {
       notifyTimerCompletion(mode, task);
     }
   }, [status, mode, task]);
@@ -206,10 +197,8 @@ function App() {
     setFocusTask(selected);
     setTask(selected.title);
     setActiveView('TIMER');
-    if (status === 'IDLE') start();
+    if (status === 'idle') void start('focus', selected.id, selected.title);
   };
-
-  void focusTask;
 
   return (
     <div className={`flex flex-col w-screen h-screen bg-transparent ${isMaximized ? 'p-1' : 'p-3'} select-none overflow-hidden font-sans transition-all duration-200`}>
@@ -302,9 +291,12 @@ function App() {
                 timer={timer}
                 currentTime={time}
                 taskTitle={task}
-                onTaskTitleChange={setTask}
-                logStatus={logStatus}
-                onSaveFocusLog={saveFocusLog}
+                taskId={focusTask?.id}
+                onTaskTitleChange={(value) => {
+                  setTask(value);
+                  setFocusTask(null);
+                }}
+                onOutcome={finishSession}
               />
             )}
 
@@ -435,6 +427,17 @@ function App() {
                   />
                 </div>
               </div>
+              <div className="min-w-0 mt-3">
+                <label className="block text-[11px] uppercase tracking-wider text-stone-400 mb-1.5 truncate">Long break (min)</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={longBreakMinutes}
+                  onChange={(e) => setLongBreakMinutes(Number(e.target.value))}
+                  placeholder="15"
+                  className="w-full text-sm py-2.5 px-3 rounded-xl bg-white/5 border border-stone-700/80 text-stone-100 outline-none placeholder:text-stone-500 focus:border-amber-400/80 focus:ring-1 focus:ring-amber-400/20 transition-all"
+                />
+              </div>
 
               <button
                 onClick={toggleAutoStart}
@@ -458,7 +461,7 @@ function App() {
               </button>
 
               <div className="flex justify-between items-center gap-2 mt-4">
-                <span className="text-[11px] text-stone-500 font-mono">v0.1.4</span>
+                <span className="text-[11px] text-stone-500 font-mono">v0.1.5</span>
                 <div className="flex gap-2">
                   <button
                     onClick={() => setShowSettings(false)}

@@ -8,7 +8,7 @@ import {
  * Synthesizes a soft, professional harmonic chime using Web Audio API.
  * Requires 0 external audio files and incurs 0 MB memory overhead.
  */
-export function playChime(type: 'FOCUS' | 'BREAK' = 'FOCUS') {
+export function playChime(type: 'focus' | 'short_break' | 'long_break' = 'focus') {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
@@ -18,7 +18,7 @@ export function playChime(type: 'FOCUS' | 'BREAK' = 'FOCUS') {
 
     // Frequencies: Focus completed uses D5 -> A5 (pleasant harmonic fifth).
     // Break completed uses E5 -> B5 (refreshing tone).
-    const [freq1, freq2] = type === 'FOCUS' ? [587.33, 880.0] : [659.25, 987.77];
+    const [freq1, freq2] = type === 'focus' ? [587.33, 880.0] : [659.25, 987.77];
 
     // First tone
     const osc1 = ctx.createOscillator();
@@ -57,7 +57,7 @@ export function playChime(type: 'FOCUS' | 'BREAK' = 'FOCUS') {
  * Triggers native Windows desktop notification + audio chime.
  */
 export async function notifyTimerCompletion(
-  mode: 'FOCUS' | 'BREAK',
+  mode: 'focus' | 'short_break' | 'long_break',
   taskTitle?: string
 ) {
   // 1. Always play the synthesized audio chime immediately
@@ -72,7 +72,7 @@ export async function notifyTimerCompletion(
     }
 
     if (permissionGranted) {
-      if (mode === 'FOCUS') {
+      if (mode === 'focus') {
         const taskText = taskTitle ? ` on "${taskTitle}"` : '';
         sendNotification({
           title: '🎉 Focus Session Completed!',

@@ -1,100 +1,99 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
+import {
+  getDurationSeconds,
+  timerApi,
+  type SessionOutcome,
+  type TimerMode,
+  type TimerSnapshot,
+  type TimerStatus,
+} from '../lib/timer';
 
-export type TimerMode = 'FOCUS' | 'BREAK';
-export type TimerStatus = 'IDLE' | 'RUNNING' | 'PAUSED' | 'COMPLETED';
-
-export const DURATION_KEYS = {
-  FOCUS: 'nfdesk-focus-time',
-  BREAK: 'nfdesk-break-time',
-} as const;
-
-export const DEFAULT_DURATION_MIN: Record<TimerMode, number> = {
-  FOCUS: 25,
-  BREAK: 5,
+const EMPTY_SNAPSHOT: TimerSnapshot = {
+  mode: null,
+  status: 'idle',
+  remaining_seconds: 0,
+  planned_duration_seconds: null,
+  session_id: null,
+  task_id: null,
+  task_title: null,
+  started_at: null,
+  pause_count: 0,
 };
 
-export function getDurationMin(mode: TimerMode): number {
-  const raw = localStorage.getItem(DURATION_KEYS[mode]);
-  const value = Number(raw);
-  return Number.isFinite(value) && value > 0 ? value : DEFAULT_DURATION_MIN[mode];
-}
-
-export function getDurationMs(mode: TimerMode): number {
-  return getDurationMin(mode) * 60 * 1000;
-}
-
-export function formatTime(ms: number): string {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-/**
- * Timestamp-based timer to avoid drift when the system sleeps or lags.
- * remaining = baseMs - (now - startedAt). The interval only repaints the UI.
- */
 export function useTimer() {
-  const [mode, setMode] = useState<TimerMode>('FOCUS');
-  const [status, setStatus] = useState<TimerStatus>('IDLE');
-  const [remaining, setRemaining] = useState(() => getDurationMs('FOCUS'));
-
-  // remaining at the moment of the last start/resume
-  const baseRef = useRef(getDurationMs('FOCUS'));
-  const startedAtRef = useRef(0);
+  const [snapshot, setSnapshot] = useState<TimerSnapshot>(EMPTY_SNAPSHOT);
+  const [selectedMode, setSelectedMode] = useState<TimerMode>('focus');
 
   useEffect(() => {
-    if (status !== 'RUNNING') return;
-    const tick = () => {
-      const left = baseRef.current - (Date.now() - startedAtRef.current);
-      if (left <= 0) {
-        setRemaining(0);
-        setStatus('COMPLETED');
-      } else {
-        setRemaining(left);
+    let unlistenTick: (() => void) | undefined;
+    let unlistenStatus: (() => void) | undefined;
+    let mounted = true;
+    const initialize = async () => {
+      try {
+        unlistenTick = await listen<TimerSnapshot>('timer://tick', (event) => {
+          if (mounted) setSnapshot(event.payload);
+        });
+        unlistenStatus = await listen<TimerSnapshot>('timer://status', (event) => {
+          if (mounted) setSnapshot(event.payload);
+        });
+        const current = await timerApi.getState();
+        if (mounted) {
+          setSnapshot(current);
+          if (current.mode) setSelectedMode(current.mode);
+        }
+      } catch (error) {
+        console.error('Unable to connect to the Rust timer service:', error);
       }
     };
-    tick();
-    const id = setInterval(tick, 250);
-    return () => clearInterval(id);
-  }, [status]);
-
-  const start = useCallback(() => {
-    const duration = getDurationMs(mode);
-    baseRef.current = duration;
-    startedAtRef.current = Date.now();
-    setRemaining(duration);
-    setStatus('RUNNING');
-  }, [mode]);
-
-  const pause = useCallback(() => {
-    if (status !== 'RUNNING') return;
-    // recompute exactly so resume continues from the precise paused time
-    setRemaining(Math.max(0, baseRef.current - (Date.now() - startedAtRef.current)));
-    setStatus('PAUSED');
-  }, [status]);
-
-  const resume = useCallback(() => {
-    if (status !== 'PAUSED') return;
-    baseRef.current = remaining;
-    startedAtRef.current = Date.now();
-    setStatus('RUNNING');
-  }, [status, remaining]);
-
-  const reset = useCallback(() => {
-    const duration = getDurationMs(mode);
-    baseRef.current = duration;
-    setRemaining(duration);
-    setStatus('IDLE');
-  }, [mode]);
-
-  const switchMode = useCallback((m: TimerMode) => {
-    const duration = getDurationMs(m);
-    setMode(m);
-    baseRef.current = duration;
-    setRemaining(duration);
-    setStatus('IDLE');
+    void initialize();
+    return () => {
+      mounted = false;
+      unlistenTick?.();
+      unlistenStatus?.();
+    };
   }, []);
 
-  return { mode, status, remaining, start, pause, resume, reset, switchMode, startedAt: startedAtRef.current };
+  const run = useCallback(async (action: () => Promise<TimerSnapshot>) => {
+    try {
+      const next = await action();
+      setSnapshot(next);
+      if (next.mode) setSelectedMode(next.mode);
+      return next;
+    } catch (error) {
+      console.error('Timer command failed:', error);
+      throw error;
+    }
+  }, []);
+
+  const start = useCallback((mode = selectedMode, taskId?: string, taskTitle?: string) =>
+    run(() => timerApi.start(mode, getDurationSeconds(mode), taskId, taskTitle)), [run, selectedMode]);
+  const pause = useCallback(() => run(timerApi.pause), [run]);
+  const resume = useCallback(() => run(timerApi.resume), [run]);
+  const stop = useCallback((outcome: SessionOutcome, note?: string) =>
+    run(() => timerApi.stop(outcome, note)), [run]);
+  const reset = useCallback(() => run(timerApi.reset), [run]);
+  const switchMode = useCallback((mode: TimerMode) => {
+    if (snapshot.status === 'idle') setSelectedMode(mode);
+  }, [snapshot.status]);
+
+  const mode = snapshot.mode ?? selectedMode;
+  const startedAt = snapshot.started_at ? Date.parse(snapshot.started_at) : 0;
+  return useMemo(() => ({
+    mode,
+    status: snapshot.status as TimerStatus,
+    remaining: (snapshot.status === 'idle' ? getDurationSeconds(mode) : snapshot.remaining_seconds) * 1000,
+    plannedDuration: snapshot.planned_duration_seconds ?? getDurationSeconds(mode),
+    sessionId: snapshot.session_id,
+    taskId: snapshot.task_id,
+    taskTitle: snapshot.task_title,
+    pauseCount: snapshot.pause_count,
+    start,
+    pause,
+    resume,
+    stop,
+    reset,
+    switchMode,
+    startedAt,
+  }), [mode, snapshot, start, pause, resume, stop, reset, switchMode, startedAt]);
 }
