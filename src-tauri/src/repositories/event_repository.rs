@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::domain::session::SessionHistoryEvent;
+use crate::domain::session::{SessionHistoryEvent, TaskFocusMetrics, TimerMode};
 use crate::errors::AppError;
 use crate::services::atomic_file_writer::PathLockRegistry;
 use crate::services::vault_setup_service::VaultSetupService;
@@ -72,6 +72,37 @@ impl EventRepository {
         })?;
         let _ = parent;
         Ok(())
+    }
+
+    pub fn task_focus_metrics(&self, task_id: uuid::Uuid) -> Result<TaskFocusMetrics, AppError> {
+        let layout = self.vault_setup_service.load_active_layout()?;
+        let history_root = layout.guard().resolve_relative(Path::new(&format!("NFDesk/{}", layout.manifest().history_directory)))?;
+        let mut metrics = TaskFocusMetrics::default();
+        let Ok(years) = fs::read_dir(history_root) else { return Ok(metrics) };
+        for year in years.flatten() {
+            if !year.file_type().is_ok_and(|kind| kind.is_dir()) || !year.file_name().to_string_lossy().chars().all(|c| c.is_ascii_digit()) { continue; }
+            let Ok(months) = fs::read_dir(year.path()) else { continue };
+            for month in months.flatten() {
+                if !month.file_type().is_ok_and(|kind| kind.is_dir()) || !month.file_name().to_string_lossy().chars().all(|c| c.is_ascii_digit()) { continue; }
+                let Ok(files) = fs::read_dir(month.path()) else { continue };
+                for file in files.flatten() {
+                    if !file.file_type().is_ok_and(|kind| kind.is_file()) || file.path().extension().map(|extension| extension != "jsonl").unwrap_or(true) { continue; }
+                    let relative = file.path().strip_prefix(layout.guard().vault_root()).map_err(|_| AppError::path_outside_vault("Path riwayat di luar Vault."))?.to_path_buf();
+                    let relative_parent = relative.parent().unwrap_or(Path::new(""));
+                    let file_name = file.file_name();
+                    let safe_path = layout.guard().resolve_safe_file(relative_parent, &file_name.to_string_lossy(), &["jsonl"])?;
+                    let Ok(input) = fs::File::open(safe_path) else { continue; };
+                    for line in BufReader::new(input).lines().flatten() {
+                        let Ok(event) = serde_json::from_str::<SessionHistoryEvent>(&line) else { continue };
+                        if event.schema_version == 1 && event.task_id == Some(task_id) && event.mode == TimerMode::Focus {
+                            metrics.actual_sessions += 1;
+                            metrics.focused_minutes += event.actual_duration_seconds / 60;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(metrics)
     }
 }
 

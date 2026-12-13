@@ -47,6 +47,8 @@ export interface TaskListResponse {
   migration_preview_available: boolean;
 }
 
+export interface TaskFocusMetrics { actual_sessions: number; focused_minutes: number }
+
 export interface LegacyTaskPreviewItem {
   proposed_id: string;
   title: string;
@@ -126,4 +128,8 @@ export async function carryTaskToToday(taskId: string, sourceDate: string): Prom
 
 export async function previewLegacyTasks(date: string): Promise<LegacyTaskMigrationPreview> {
   return invoke<LegacyTaskMigrationPreview>('task_legacy_preview', { date });
+}
+
+export async function getTaskFocusMetrics(taskId: string): Promise<TaskFocusMetrics> {
+  return invoke<TaskFocusMetrics>('task_focus_metrics', { taskId });
 }

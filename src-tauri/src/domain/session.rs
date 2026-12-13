@@ -27,7 +27,7 @@ pub enum SessionOutcome {
     Abandoned,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FocusSession {
     pub session_id: Uuid,
     pub task_id: Option<Uuid>,
@@ -38,6 +38,12 @@ pub struct FocusSession {
     pub pause_count: u32,
     pub actual_duration_seconds: u64,
     pub history_recorded: bool,
+    #[serde(default)]
+    pub outcome: Option<SessionOutcome>,
+    #[serde(default)]
+    pub ended_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub outcome_note: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,4 +90,10 @@ pub struct SessionHistoryEvent {
     pub started_at: DateTime<Utc>,
     pub ended_at: DateTime<Utc>,
     pub outcome_note: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskFocusMetrics {
+    pub actual_sessions: u32,
+    pub focused_minutes: u64,
 }

@@ -7,7 +7,8 @@ import { DURATION_KEYS, getDurationMin } from './lib/timer';
 import type { SessionOutcome } from './lib/timer';
 import PlannerView, { type PlannerFocusTask } from './features/planner/PlannerView';
 import FocusTimerView from './features/timer/FocusTimerView';
-import NoteView from './components/NoteView';
+import DailySpace from './components/DailySpace';
+import FocusCompanion from './features/timer/FocusCompanion';
 import VaultSetup from './components/VaultSetup';
 import { notifyTimerCompletion } from './lib/notifications';
 
@@ -25,6 +26,7 @@ function App() {
   const [focusMinutes, setFocusMinutes] = useState(() => getDurationMin('focus'));
   const [breakMinutes, setBreakMinutes] = useState(() => getDurationMin('short_break'));
   const [longBreakMinutes, setLongBreakMinutes] = useState(() => getDurationMin('long_break'));
+  const [reducedMotionEnabled, setReducedMotionEnabled] = useState(() => localStorage.getItem('nfdesk-reduced-motion') === 'true');
 
   const timer = useTimer();
   const { mode, status, start, pause, resume } = timer;
@@ -118,8 +120,14 @@ function App() {
     localStorage.setItem(DURATION_KEYS.focus, focusMinutes.toString());
     localStorage.setItem(DURATION_KEYS.short_break, breakMinutes.toString());
     localStorage.setItem(DURATION_KEYS.long_break, longBreakMinutes.toString());
+    localStorage.setItem('nfdesk-reduced-motion', String(reducedMotionEnabled));
+    document.documentElement.dataset.reducedMotion = String(reducedMotionEnabled);
     setShowSettings(false);
   };
+
+  useEffect(() => {
+    document.documentElement.dataset.reducedMotion = String(reducedMotionEnabled);
+  }, [reducedMotionEnabled]);
 
   useEffect(() => {
     const updateTime = () => {
@@ -199,6 +207,10 @@ function App() {
     setActiveView('TIMER');
     if (status === 'idle') void start('focus', selected.id, selected.title);
   };
+
+  if (new URLSearchParams(window.location.search).has('companion')) {
+    return <FocusCompanion />;
+  }
 
   return (
     <div className={`flex flex-col w-screen h-screen bg-transparent ${isMaximized ? 'p-1' : 'p-3'} select-none overflow-hidden font-sans transition-all duration-200`}>
@@ -309,7 +321,7 @@ function App() {
                 transition={{ duration: 0.15 }}
                 className="flex-1 w-full h-full"
               >
-                <NoteView />
+                <DailySpace />
               </motion.div>
             )}
           </AnimatePresence>
@@ -355,7 +367,7 @@ function App() {
               }`}
             >
               <Edit3 className="w-3.5 h-3.5 text-stone-300" />
-              <span>Note</span>
+              <span>Daily</span>
               <kbd className="hidden group-hover:inline text-[9px] font-mono px-1 py-0.5 bg-stone-700/60 rounded text-stone-400">
                 3
               </kbd>
@@ -440,6 +452,17 @@ function App() {
               </div>
 
               <button
+                type="button"
+                role="switch"
+                aria-checked={reducedMotionEnabled}
+                onClick={() => setReducedMotionEnabled(value => !value)}
+                className="flex w-full items-center justify-between rounded-xl border border-stone-700/80 bg-white/5 px-3 py-2.5 text-left text-sm text-stone-200"
+              >
+                <span>Reduce motion</span>
+                <span className={`text-xs ${reducedMotionEnabled ? 'text-amber-300' : 'text-stone-500'}`}>{reducedMotionEnabled ? 'On' : 'Off'}</span>
+              </button>
+
+              <button
                 onClick={toggleAutoStart}
                 className="flex items-center justify-between w-full mt-4 py-2.5 px-3 rounded-xl bg-white/5 border border-stone-700/80 hover:bg-white/10 transition-all"
               >
@@ -461,7 +484,7 @@ function App() {
               </button>
 
               <div className="flex justify-between items-center gap-2 mt-4">
-                <span className="text-[11px] text-stone-500 font-mono">v0.1.5</span>
+                <span className="text-[11px] text-stone-500 font-mono">v0.2.0</span>
                 <div className="flex gap-2">
                   <button
                     onClick={() => setShowSettings(false)}

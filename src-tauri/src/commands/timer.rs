@@ -60,3 +60,9 @@ pub fn timer_reset(app: AppHandle, timer: State<'_, Arc<TimerService>>) -> Resul
 pub fn timer_get_state(timer: State<'_, Arc<TimerService>>) -> TimerSnapshot {
     timer.get_state()
 }
+
+#[tauri::command]
+pub fn task_focus_metrics(task_id: String, timer: State<'_, Arc<TimerService>>) -> Result<crate::domain::session::TaskFocusMetrics, AppError> {
+    let id = uuid::Uuid::parse_str(&task_id).map_err(|_| AppError::invalid_file_name("ID task tidak valid."))?;
+    timer.task_focus_metrics(id)
+}

@@ -15,7 +15,7 @@
 
 ## 📖 Overview
 
-**NFDesk** is a lightweight, floating desktop widget designed to live right beside your main workspace (VS Code, terminal, browser, or design tools). 
+**NFDesk** is a local-first desktop planner and focus companion designed to live beside your main workspace (VS Code, terminal, browser, or design tools).
 
 Instead of switching back and forth between full-sized productivity apps, NFDesk keeps your focus timer, daily task checklist, and quick capture notes persistently accessible on your screen with zero friction and 100% offline local privacy.
 
@@ -23,7 +23,7 @@ Instead of switching back and forth between full-sized productivity apps, NFDesk
 
 ## 📥 Download & Quick Install
 
-The latest available build is **v0.1.2 (pre-release)** for **Windows 10 / 11** (64-bit):
+The latest published build remains **v0.1.2** for **Windows 10 / 11** (64-bit). The v0.2.0 work is being reviewed in a pull request; no v0.2.0 installer is published yet.
 
 <p align="center">
   <a href="https://github.com/nafisfhkr/nfdesk/releases/download/v0.1.2/NFDesk_0.1.2_x64-setup.exe">
@@ -51,7 +51,7 @@ NFDesk solves this by sitting quietly in the corner of your desktop:
 - **Immediate Task Context:** Always see exactly what you are currently focusing on without mental clutter.
 - **Fast Obsidian Capture:** Save quick thoughts and check off tasks directly into your local Obsidian markdown files.
 
-> **Project status:** NFDesk v0.1.2 is a **pre-release**. It delivers the native Vault setup and canonical NFDesk data layout; the wider v0.2.0 workflow remains under development.
+> **Project status:** v0.2.0 is a release candidate under review. See [CHANGELOG.md](CHANGELOG.md) and [RELEASE_CHECKLIST_V0.2.0.md](RELEASE_CHECKLIST_V0.2.0.md) for proposed changes and remaining release checks.
 
 ---
 
@@ -77,7 +77,12 @@ NFDesk solves this by sitting quietly in the corner of your desktop:
   - Instant visual feedback with toast notifications.
 
 - 📊 **Focus Session Logging:**
-  - Log completed focus sessions directly to your daily markdown note with one click (`- **HH:MM–HH:MM** — Task Name`).
+  - Persist timer recovery state locally and append completed, interrupted, or abandoned sessions to UTC-dated JSONL history in the Vault.
+  - Task details show estimated sessions and minutes alongside actual focus sessions and minutes.
+- 📔 **Daily Space:**
+  - Save quick notes, Journal entries, Manifesting, and Reflection locally under `NFDesk/Daily/YYYY/MM/YYYY-MM-DD/`.
+- 🪟 **Focus Companion:**
+  - A separate transparent window follows the shared Rust timer state while a session is running or paused.
 
 - 🪟 **Desktop-Native Window Controls:**
   - Frameless dark glassmorphism container.
@@ -112,14 +117,15 @@ NFDesk is built for speed and seamless keyboard-driven workflows:
 
 NFDesk organizes user notes and tasks cleanly inside your configured Obsidian Vault folder.
 
-Current v0.1.2 layout:
+Current layout:
 
 ```text
 <Obsidian Vault>/
 `-- NFDesk/
     |-- Tasks/YYYY/MM/YYYY-MM-DD.md
     |-- Daily/YYYY/MM/YYYY-MM-DD/YYYY-MM-DD Daily.md
-    `-- .nfdesk/manifest.json
+    |-- .nfdesk/manifest.json
+    `-- .nfdesk/History/YYYY/MM/YYYY-MM-DD.jsonl
 ```
 
 Legacy layout preserved from v0.1.1 (not used for newly created files):
@@ -135,7 +141,7 @@ Your Obsidian Vault/
     └── 2026-08-15.md       <-- Daily checklist (- [ ] / - [x])
 ```
 
-*v0.1.2 creates the `NFDesk/` structure automatically after setup. The legacy folders remain untouched and are not configured from Settings.*
+`NFDesk/` is created during setup. Legacy folders remain untouched. Daily page files are created only when used. Timer history timestamps and folder dates use UTC in schema v1.
 
 ---
 
