@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use tauri::State;
 
 use crate::domain::schema::{
-    LegacyTaskMigrationPreview, Task, TaskCreateRequest, TaskId, TaskListResponse, TaskPatch,
+    LegacyTaskMigrationPreview, LegacyTaskMigrationResult, Task, TaskCreateRequest, TaskId, TaskListResponse, TaskPatch,
 };
 use crate::errors::AppError;
 use crate::repositories::task_repository::TaskRepository;
@@ -92,6 +92,15 @@ pub fn task_legacy_preview(
 ) -> Result<LegacyTaskMigrationPreview, AppError> {
     let d = parse_date(&date)?;
     repo.preview_legacy_for_date(d)
+}
+
+#[tauri::command]
+pub fn task_legacy_migrate(
+    date: String,
+    confirmed: bool,
+    repo: State<'_, TaskRepository>,
+) -> Result<LegacyTaskMigrationResult, AppError> {
+    repo.migrate_legacy_for_date(parse_date(&date)?, confirmed)
 }
 
 #[cfg(test)]

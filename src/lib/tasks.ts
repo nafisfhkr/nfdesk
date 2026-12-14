@@ -47,6 +47,8 @@ export interface TaskListResponse {
   migration_preview_available: boolean;
 }
 
+export interface TaskFocusMetrics { actual_sessions: number; focused_minutes: number }
+
 export interface LegacyTaskPreviewItem {
   proposed_id: string;
   title: string;
@@ -62,6 +64,16 @@ export interface LegacyTaskMigrationPreview {
   date: string;
   items: LegacyTaskPreviewItem[];
   ignored_line_count: number;
+}
+
+export interface LegacyTaskMigrationResult {
+  found: boolean;
+  date: string;
+  imported_count: number;
+  already_imported_count: number;
+  backup_relative_path: string | null;
+  daily_note_backup_relative_path: string | null;
+  daily_note_imported: boolean;
 }
 
 export function todayLocalDate(): string {
@@ -126,4 +138,12 @@ export async function carryTaskToToday(taskId: string, sourceDate: string): Prom
 
 export async function previewLegacyTasks(date: string): Promise<LegacyTaskMigrationPreview> {
   return invoke<LegacyTaskMigrationPreview>('task_legacy_preview', { date });
+}
+
+export async function getTaskFocusMetrics(taskId: string): Promise<TaskFocusMetrics> {
+  return invoke<TaskFocusMetrics>('task_focus_metrics', { taskId });
+}
+
+export async function migrateLegacyTasks(date: string): Promise<LegacyTaskMigrationResult> {
+  return invoke<LegacyTaskMigrationResult>('task_legacy_migrate', { date, confirmed: true });
 }

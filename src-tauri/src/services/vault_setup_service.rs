@@ -337,6 +337,22 @@ impl VaultLayout {
         )))
     }
 
+    pub fn ensure_history_month_directory(&self, date: NaiveDate) -> Result<PathBuf, AppError> {
+        let rel = format!(
+            "NFDesk/{}/{:04}/{:02}",
+            self.manifest.history_directory,
+            date.year(),
+            date.month()
+        );
+        let dir = self.guard.resolve_relative(Path::new(&rel))?;
+        if !dir.exists() {
+            fs::create_dir_all(&dir).map_err(|_| {
+                AppError::vault_not_accessible("Tidak dapat membuat direktori riwayat fokus.")
+            })?;
+        }
+        self.guard.resolve_relative(Path::new(&rel))
+    }
+
     pub fn task_move_journal_file(&self) -> Result<PathBuf, AppError> {
         let rel_dir = Path::new("NFDesk/.nfdesk/task-transactions");
         let dir = self.guard.resolve_relative(rel_dir)?;

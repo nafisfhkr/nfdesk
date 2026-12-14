@@ -7,6 +7,8 @@ import {
   completeTask,
   cancelTask,
   todayLocalDate,
+  getTaskFocusMetrics,
+  type TaskFocusMetrics,
 } from '../../lib/tasks';
 import { formatErrorMessage } from '../../lib/markdown';
 import type { PlannerFocusTask } from './PlannerView';
@@ -66,6 +68,7 @@ export default function TaskDetailDialog({
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [internalBusy, setInternalBusy] = useState(false);
+  const [metrics, setMetrics] = useState<TaskFocusMetrics | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const busy = isBusy || internalBusy;
 
@@ -79,6 +82,8 @@ export default function TaskDetailDialog({
     setMinutes(task.estimated_session_minutes != null ? String(task.estimated_session_minutes) : '');
     setRescheduleDate('');
     setFormError(null);
+    setMetrics(null);
+    getTaskFocusMetrics(task.id).then(setMetrics).catch(() => setMetrics(null));
   }, [task]);
 
   useEffect(() => {
@@ -237,6 +242,11 @@ export default function TaskDetailDialog({
         </div>
 
         <p className="text-[11px] font-mono text-stone-500 mb-3">Planned date: {task.planned_date} (read-only)</p>
+
+        <section aria-label="Estimasi dan aktual" className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-stone-900/10 bg-white/60 p-3 text-xs">
+          <div><p className="text-stone-500">Estimasi</p><p className="font-semibold">{task.estimated_sessions && task.estimated_session_minutes ? `${task.estimated_sessions} sesi · ${task.estimated_sessions * task.estimated_session_minutes} menit` : 'Belum diatur'}</p></div>
+          <div><p className="text-stone-500">Aktual fokus</p><p className="font-semibold">{metrics ? `${metrics.actual_sessions} sesi · ${metrics.focused_minutes} menit` : 'Belum ada data'}</p></div>
+        </section>
 
         {formError && (
           <div className="mb-3 text-xs text-red-700 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-xl">
